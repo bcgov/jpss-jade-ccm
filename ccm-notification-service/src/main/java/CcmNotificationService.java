@@ -739,6 +739,7 @@ public class CcmNotificationService extends RouteBuilder {
         .doTry()
           .setBody(simple("${exchangeProperty.courtcase_data}"))
           .log(LoggingLevel.DEBUG,"Create court case in DEMS.  Court case data = ${body}.")
+          .log(LoggingLevel.INFO, "Create court case in DEMS for rcc_id: ${header[event_key]}")
           .setHeader(Exchange.HTTP_METHOD, simple("POST"))
           .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
 
@@ -790,17 +791,18 @@ public class CcmNotificationService extends RouteBuilder {
           }
         })
         .marshal().json(JsonLibrary.Jackson, ArrayList.class)
+        .log(LoggingLevel.INFO,"Update court case accused persons. ${header.event_key}")
         .log(LoggingLevel.DEBUG, "calling processAccused ${body}")
         .to("direct:processAccusedPersons")
 
-        .log(LoggingLevel.DEBUG,"Update court case auth list.")
+        .log(LoggingLevel.INFO,"Update court case auth list. ${header.event_key}")
         .to("direct:processCourtCaseAuthListChanged")
 
         // wireTap makes an call and immediate return without waiting for the process to complete
         // the direct call will wait for a certain time before creating the Report End event.
         .wireTap("direct:generateStaticReportEvent")
 
-        .log(LoggingLevel.INFO, "Checking for exceptions")
+        .log(LoggingLevel.INFO, "Checking for exceptions. ${header.event_key}")
         .choice()
           .when(simple("${exchangeProperty.exception} != null"))
             .log(LoggingLevel.INFO, "There is an exception")
@@ -1416,12 +1418,13 @@ public class CcmNotificationService extends RouteBuilder {
         .log(LoggingLevel.DEBUG,"Body: ${exchangeProperty.courtcase_data}")
         .choice()
           .when(simple("${exchangeProperty.accused_person} != '0'"))
-            .log(LoggingLevel.INFO, "There is at least 1 accused person")
+            .log(LoggingLevel.INFO, "There is at least 1 accused person. rcc_id: ${header.event_key}")
 
             .doTry()
               // add-on any additional rccs from the dems side.
               //.setProperty("courtcase_data", simple("${bodyAs(String)}"))
               .to("direct:compileRelatedChargeAssessments")
+              .log(LoggingLevel.INFO, "Compiled court case. rcc_id: ${header.event_key}")
               .log(LoggingLevel.DEBUG,"Compiled court case in DEMS.  Court case data = ${body}.")
 
               .setProperty("courtcase_data", simple("${bodyAs(String)}"))
@@ -1430,6 +1433,7 @@ public class CcmNotificationService extends RouteBuilder {
               .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
 
               .to("http://ccm-dems-adapter/updateCourtCase")
+              .log(LoggingLevel.INFO, "Updated court case. rcc_id: ${header.event_key}")
             .doCatch(HttpOperationFailedException.class)
               .log(LoggingLevel.ERROR,"Exception in updateCourtCase call")
               .setHeader(Exchange.HTTP_RESPONSE_CODE, simple("${exception.statusCode}"))
@@ -1472,9 +1476,10 @@ public class CcmNotificationService extends RouteBuilder {
             .marshal().json(JsonLibrary.Jackson, ArrayList.class)
             .setHeader("number",simple("${exchangeProperty.courtNumber}"))
             .log(LoggingLevel.DEBUG, "calling processAccused persons ${body}")
+            .log(LoggingLevel.INFO,"Update court case accused person. rcc_id: ${header.event_key}")
             .to("direct:processAccusedPersons")
 
-            .log(LoggingLevel.INFO,"Update court case auth list.")
+            .log(LoggingLevel.INFO,"Update court case auth list. rcc_id: ${header.event_key}")
             .to("direct:processCourtCaseAuthListChanged")
             .process(new Processor() {
               @Override
@@ -1483,16 +1488,16 @@ public class CcmNotificationService extends RouteBuilder {
                 exchange.setProperty("justinCourtCaseStatus", courtfiledata.getRcc_status_code());
               }}
             )
-            .log(LoggingLevel.INFO, "This is checking for return.")
+            .log(LoggingLevel.INFO, "This is checking for return. rcc_id: ${header.event_key}")
             //BCPSDEMS-1518, JADE-1751
             .choice()
               .when(simple("${exchangeProperty.justinCourtCaseStatus} == 'Return' || ${exchangeProperty.justinCourtCaseStatus} == 'Close' || ${exchangeProperty.justinCourtCaseStatus} == 'Finish'"))
                 .setHeader("case_id").simple("${exchangeProperty.caseId}")
-                .log(LoggingLevel.INFO, "justinCourtCaseStatus : ${exchangeProperty.justinCourtCaseStatus}")
+                .log(LoggingLevel.INFO, "justinCourtCaseStatus : ${exchangeProperty.justinCourtCaseStatus} rcc_id: ${header.event_key}")
                 .to("http://ccm-dems-adapter/inactivateCase")
-                .log(LoggingLevel.INFO,"Inactivated Returned or No Charge case")
+                .log(LoggingLevel.INFO,"Inactivated Returned or No Charge case. rcc_id: ${header.event_key}")
             .end()
-            .log(LoggingLevel.INFO, "Court case updated")
+            .log(LoggingLevel.INFO, "Court case updated. rcc_id: ${header.event_key}")
           .endChoice()
           .when(simple("${exchangeProperty.accused_person} == '0'"))
             .log(LoggingLevel.WARN,"There is no accused person")
@@ -2393,6 +2398,7 @@ public class CcmNotificationService extends RouteBuilder {
     .setHeader("number", simple("${header[event_key]}"))
     .to("direct:compileRelatedCourtFiles")
 
+    .log(LoggingLevel.INFO,"Completed compileRelatedCourtFiles. event_key = ${header[event_key]}")
     .log(LoggingLevel.DEBUG, "CourtCaseData: ${body}")
     // get list of associated rcc_ids?
 
@@ -2474,7 +2480,7 @@ public class CcmNotificationService extends RouteBuilder {
         .unmarshal().json()
       .endChoice()
     .end()
-    .log(LoggingLevel.DEBUG, "CaseId: ${exchangeProperty.caseId} CaseStatus:${exchangeProperty.caseStatus}")
+    .log(LoggingLevel.INFO, "CaseId: ${exchangeProperty.caseId} CaseStatus:${exchangeProperty.caseStatus}")
     .choice()
       .when(simple("${exchangeProperty.primary_rcc_id} != ''"))
         .setProperty("caseId").simple("${body[id]}")
@@ -2913,7 +2919,7 @@ public class CcmNotificationService extends RouteBuilder {
           .setHeader("rcc_id", simple("${exchangeProperty.rcc_id}"))
           .setHeader("caseFound", simple("${exchangeProperty.caseFound}"))
           .setHeader("caseFlags", simple("${exchangeProperty.caseFlags}"))
-          .log(LoggingLevel.DEBUG,"Found related court case. Rcc_id: ${header.rcc_id}")
+          .log(LoggingLevel.INFO,"Found related court case. Rcc_id: ${header.rcc_id}")
           .setBody(simple("${exchangeProperty.metadata_data}"))
           .setHeader(Exchange.HTTP_METHOD, simple("PUT"))
           .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
@@ -2952,7 +2958,7 @@ public class CcmNotificationService extends RouteBuilder {
           .log(LoggingLevel.ERROR,"CCMException: ${header.CCMException}")
         .end()
 
-        .log(LoggingLevel.DEBUG,"Get accused list from court case.")
+        .log(LoggingLevel.INFO,"Get accused list from court case. rcc_id: ${exchangeProperty.rcc_id}")
         // set the updated accusedList object to be the body to use it to retrieve all the accused
         .process(new Processor() {
           @Override
@@ -2966,6 +2972,7 @@ public class CcmNotificationService extends RouteBuilder {
         .setHeader("number",simple("${exchangeProperty.courtNumber}"))
         .log(LoggingLevel.DEBUG, "calling processAccused persons ${body}")
         .to("direct:processAccusedPersons")
+        .log(LoggingLevel.INFO,"Update Accused Persons court case. rcc_id: ${exchangeProperty.rcc_id}")
 
       .endChoice()
       .otherwise()
