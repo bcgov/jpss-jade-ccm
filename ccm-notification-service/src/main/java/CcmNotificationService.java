@@ -3112,19 +3112,22 @@ public class CcmNotificationService extends RouteBuilder {
       // if the non-primary case is active, then merge it into the primary.
       .setProperty("sourceCaseId").simple("${body[id]}")
       .setProperty("sourceCaseStatus").simple("${body[status]}")
-      .log(LoggingLevel.INFO, "Source Case Id: ${exchangeProperty.sourceCaseId}")
+      .log(LoggingLevel.INFO, "Source Case Id: ${exchangeProperty.sourceCaseId}:${exchangeProperty.sourceCaseStatus} vs Destination Case Id: ${exchangeProperty.destinationCaseId}:${exchangeProperty.destinationCasesStatus}")
       .log(LoggingLevel.INFO, "primary vs current: ${exchangeProperty.primary_rcc_id} vs ${exchangeProperty.rcc_id}")
       .log(LoggingLevel.INFO, "primary vs current: ${exchangeProperty.primary_agency_file} vs ${exchangeProperty.agency_file_no}")
+      .log(LoggingLevel.INFO, "primary vs current: ${exchangeProperty.sourceCaseStatus} vs ${exchangeProperty.destinationCasesStatus}")
 
       // if the non primary dems case is still active, make call which will export the records over to the primary rcc
       // and then set the non primary case to no longer be active.
       .choice()
         .when(simple("${exchangeProperty.primary_rcc_id} != ${exchangeProperty.rcc_id} && ${exchangeProperty.sourceCaseStatus} == 'Active' && ${exchangeProperty.sourceCaseId} != '' && ${exchangeProperty.destinationCaseId} != '' && ${exchangeProperty.destinationCasesStatus} == 'Active'"))
           // make call to merge docs and inactivate the non primary one
+          .log(LoggingLevel.INFO, "Calling merge case record Source Case Id: ${exchangeProperty.sourceCaseId}")
           .setHeader("sourceCaseId").simple("${exchangeProperty.sourceCaseId}")
           .setHeader("destinationCaseId").simple("${exchangeProperty.destinationCaseId}")
           .setHeader("prefixName").simple("${exchangeProperty.merge_prefix}")
           .to("http://ccm-dems-adapter/mergeCaseRecordsAndInactivateCase")
+          .log(LoggingLevel.INFO, "Completed merge case record Destination Case Id: ${exchangeProperty.destinationCaseId}")
         .endChoice()
         .otherwise()
         .endChoice()
