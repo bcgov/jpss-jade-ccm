@@ -19,7 +19,7 @@ quarkusConfig:
     # DEMS (prod)
     dems-case-auto-creation: "true"
     dems-case-auto-creation-submit-date-cutoff: "15"
-    dems-case-template-id: "9"
+    dems-case-template-id: "239465"
     dems-org-unit-id: "1"
     dems-host-url: wsgw.jag.gov.bc.ca/bcpsdems/api/v1
     dems-case-hyperlink-prefix: https://dems.bcps.gov.bc.ca/Edt.aspx#/cases/
