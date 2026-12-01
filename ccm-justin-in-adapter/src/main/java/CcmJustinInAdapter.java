@@ -268,7 +268,7 @@ public class CcmJustinInAdapter extends RouteBuilder {
  })
  .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
  .marshal().json(JsonLibrary.Jackson, JustinCaseHyperlinkDataList.class)
- .log(LoggingLevel.INFO, "Completed list request")
+ .log(LoggingLevel.INFO, "Completed list request (exchange id: ${exchangeProperty.exchangeId})")
  .log(LoggingLevel.DEBUG, "Body: ${body}")
   ;
   }
