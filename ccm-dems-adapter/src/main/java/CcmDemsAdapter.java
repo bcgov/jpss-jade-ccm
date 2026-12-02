@@ -2134,7 +2134,7 @@ private void getDemsFieldMappingsrccStatus() {
     .routeId(routeId)
     .streamCaching() // https://camel.apache.org/manual/faq/why-is-my-message-body-empty.html
     .log(LoggingLevel.DEBUG,"Processing request.  Key = ${body} ...")
-    .log(LoggingLevel.INFO, "headers: ${headers}")
+    //.log(LoggingLevel.INFO, "headers: ${headers}")
 
     .process(new Processor() {
       @Override
@@ -2253,7 +2253,7 @@ private void getDemsFieldMappingsrccStatus() {
     .log(LoggingLevel.INFO, "Completed request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
 
     .removeHeader("Set-Cookie")
-    .log(LoggingLevel.INFO, "Post headers: ${headers}")
+    //.log(LoggingLevel.INFO, "Post headers: ${headers}")
     .log(LoggingLevel.DEBUG, "Final body: ${body}")
     ;
   }
