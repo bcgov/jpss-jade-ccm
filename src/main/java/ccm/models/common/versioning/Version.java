@@ -2,7 +2,7 @@ package ccm.models.common.versioning;
 
 public enum Version {
 
-    V1_0("1.7-8");
+    V1_0("1.7-9");
 
     private String value;
 
