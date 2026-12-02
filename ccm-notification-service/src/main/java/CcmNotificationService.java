@@ -3029,12 +3029,14 @@ public class CcmNotificationService extends RouteBuilder {
         .setHeader(Exchange.HTTP_METHOD, simple("GET"))
         .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
         // make sure that this primary record is not inactivated.
-        .to("http://ccm-lookup-service/getCourtCaseStatusExists")
+        .to("http://ccm-lookup-service/getPrimaryCourtCaseExists")
         .log(LoggingLevel.DEBUG, "primary rcc status lookup: ${body}")
         .unmarshal().json()
 
         .setProperty("destinationCaseId").simple("${body[id]}")
         .setProperty("destinationCasesStatus").simple("${body[status]}")
+        .setProperty("primary_rcc_id").simple("${body[primaryAgencyFileId]}")
+        .setProperty("primary_agency_file").simple("${body[primaryAgencyFileNo]}")
 
       .endChoice()
     .end()
