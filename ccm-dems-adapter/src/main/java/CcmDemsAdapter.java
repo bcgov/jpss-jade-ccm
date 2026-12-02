@@ -395,6 +395,7 @@ public class CcmDemsAdapter extends RouteBuilder {
     .removeHeaders("x-amz*")
 
     .to("direct:getCourtCaseStatusByKey")
+    .removeHeader("Set-Cookie")
     .end()
     ;
   }
@@ -448,6 +449,7 @@ private void getDemsFieldMappingsrccStatus() {
       }
 
     })
+    .removeHeader("Set-Cookie")
     .setBody(simple("${exchangeProperty.rccStatus}"));
 }
 
@@ -964,6 +966,7 @@ private void getDemsFieldMappingsrccStatus() {
       .otherwise()
         .log(LoggingLevel.INFO, "No errorList found.")
     .end()
+    .removeHeader("Set-Cookie")
 
     .log(LoggingLevel.INFO, "end of processDocumentRecord")
     ;
@@ -1681,6 +1684,7 @@ private void getDemsFieldMappingsrccStatus() {
       .setProperty("key", simple("${header.number}"))
       .log(LoggingLevel.DEBUG,"Key = ${exchangeProperty.key}")
       .to("direct:getCourtCaseIdByKey")
+      .removeHeader("Set-Cookie")
     ;
   }
 
@@ -1892,6 +1896,7 @@ private void getDemsFieldMappingsrccStatus() {
       .log(LoggingLevel.INFO,"Processing request.  Key = ${header.key} ...")
       .setProperty("key", simple("${header.key}"))
       .to("direct:getPrimaryCourtCaseIdByKey")
+      .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2116,6 +2121,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
     .end()
     .marshal().json(JsonLibrary.Jackson, CaseHyperlinkData.class)
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2246,6 +2252,7 @@ private void getDemsFieldMappingsrccStatus() {
 
     .log(LoggingLevel.INFO, "Completed request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
 
+    .removeHeader("Set-Cookie")
     .log(LoggingLevel.INFO, "Post headers: ${headers}")
     .log(LoggingLevel.DEBUG, "Final body: ${body}")
     ;
@@ -2332,6 +2339,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
       .end()
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2438,6 +2446,7 @@ private void getDemsFieldMappingsrccStatus() {
       .end()
     .end()
 
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2537,6 +2546,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
       .end()
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2585,6 +2595,7 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     .toD("https://{{dems.host}}/cases/${exchangeProperty.dems_case_id}")
     .log(LoggingLevel.INFO,"Court case updated.")
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2633,6 +2644,7 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     .toD("https://{{dems.host}}/cases/${exchangeProperty.dems_case_id}")
     .log(LoggingLevel.INFO,"Court case updated.")
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2648,7 +2660,8 @@ private void getDemsFieldMappingsrccStatus() {
     //.setBody(simple("${header.temp-body}"))
     //.removeHeader("temp-body")
     .log(LoggingLevel.DEBUG,"Processing request (event_key = ${exchangeProperty.key}): ${body}")
-    .to("direct:syncCaseUserList");
+    .to("direct:syncCaseUserList")
+    .removeHeader("Set-Cookie");
   }
 
   private void syncCaseUserList() {
@@ -3565,6 +3578,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
       .end()
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -3925,6 +3939,7 @@ private void getDemsFieldMappingsrccStatus() {
       .otherwise()
         .log(LoggingLevel.INFO, "No exception")
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -4550,7 +4565,8 @@ private void getDemsFieldMappingsrccStatus() {
            .setHeader(Exchange.HTTP_RESPONSE_CODE, simple("${exception.statusCode}"))
          .endChoice()
        .end()
-    .end();
+    .end()
+    .removeHeader("Set-Cookie");
   }
 
   private void inactivateCase() {
@@ -4618,7 +4634,8 @@ private void getDemsFieldMappingsrccStatus() {
           .setHeader(Exchange.HTTP_RESPONSE_CODE, simple("${exception.statusCode}"))
         .endChoice()
       .end()
-   .end();
+   .end()
+   .removeHeader("Set-Cookie");
   }
 
   private void publishEventKPI() {
@@ -4881,6 +4898,7 @@ private void getDemsFieldMappingsrccStatus() {
     .log(LoggingLevel.DEBUG,"Processing request: ${body}")
 
     .to("direct:syncAccusedPersons")
+    .removeHeader("Set-Cookie")
     .end();
   }
 
