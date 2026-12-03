@@ -567,6 +567,15 @@ private void getDemsFieldMappingsrccStatus() {
     .streamCaching() // https://camel.apache.org/manual/faq/why-is-my-message-body-empty.html
     // need to look-up rcc_id if it exists in the body.
     .log(LoggingLevel.DEBUG,"event_key = ${header[event_key]}")
+
+    .process(new Processor() {
+      @Override
+      public void process(Exchange exchange) throws Exception {
+        exchange.setProperty("exchangeId",exchange.getExchangeId());
+      }
+    })
+    .log(LoggingLevel.INFO, "Received request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
+
     .setProperty("justin_request").body()
     .setProperty("rcc_ids", simple("${headers[rcc_ids]}"))
     .log(LoggingLevel.INFO,"Lookup message: '${body}'")
@@ -600,7 +609,7 @@ private void getDemsFieldMappingsrccStatus() {
     .split()
       .jsonpathWriteAsString("$.documents")
       .doTry()
-        .log(LoggingLevel.INFO,"Parsing through single report document")
+        .log(LoggingLevel.INFO,"Parsing through single report document (exchange id: ${exchangeProperty.exchangeId})")
         .log(LoggingLevel.DEBUG,"Body: ${body}")
         // clear-out properties, so that they do not accidentally get re-used for each split iteration.
         .removeProperty("charge_assessment_document")
@@ -966,6 +975,7 @@ private void getDemsFieldMappingsrccStatus() {
       .otherwise()
         .log(LoggingLevel.INFO, "No errorList found.")
     .end()
+    .log(LoggingLevel.INFO, "Completed request (exchange id: ${exchangeProperty.exchangeId}) for document processing.")
     .removeHeader("Set-Cookie")
 
     .log(LoggingLevel.INFO, "end of processDocumentRecord")
