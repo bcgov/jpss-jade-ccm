@@ -2128,6 +2128,15 @@ private void getDemsFieldMappingsrccStatus() {
     .routeId(routeId)
     .streamCaching() // https://camel.apache.org/manual/faq/why-is-my-message-body-empty.html
     .log(LoggingLevel.DEBUG,"Processing request.  Key = ${body} ...")
+
+    .process(new Processor() {
+      @Override
+      public void process(Exchange exchange) throws Exception {
+        exchange.setProperty("exchangeId",exchange.getExchangeId());
+      }
+    })
+    .log(LoggingLevel.INFO, "Received request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
+
     .setProperty("key", simple("${body}"))
 
     .unmarshal().json(JsonLibrary.Jackson, CommonCaseList.class)
@@ -2233,6 +2242,8 @@ private void getDemsFieldMappingsrccStatus() {
         .marshal().json(JsonLibrary.Jackson, CaseHyperlinkDataList.class)
       .endChoice()
     .end()
+
+    .log(LoggingLevel.INFO, "Completed request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
 
     .log(LoggingLevel.DEBUG, "Final body: ${body}")
     ;

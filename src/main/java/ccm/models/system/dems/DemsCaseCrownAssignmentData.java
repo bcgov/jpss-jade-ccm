@@ -39,7 +39,6 @@ public class DemsCaseCrownAssignmentData {
 
     }
 
-
     public String getName() {
         return name;
     }
