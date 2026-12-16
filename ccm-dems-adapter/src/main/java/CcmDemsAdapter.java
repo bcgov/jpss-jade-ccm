@@ -574,7 +574,7 @@ private void getDemsFieldMappingsrccStatus() {
         exchange.setProperty("exchangeId",exchange.getExchangeId());
       }
     })
-    .log(LoggingLevel.INFO, "Received request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
+    .log(LoggingLevel.INFO, "Received request (exchange id: ${exchangeProperty.exchangeId}) for document records.")
 
     .setProperty("justin_request").body()
     .setProperty("rcc_ids", simple("${headers[rcc_ids]}"))
@@ -1840,6 +1840,8 @@ private void getDemsFieldMappingsrccStatus() {
         }
       })
     .end()
+
+    .removeHeader("Set-Cookie")
     ;
   }
 
