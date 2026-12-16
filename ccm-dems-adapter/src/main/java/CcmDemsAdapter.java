@@ -1696,6 +1696,7 @@ private void getDemsFieldMappingsrccStatus() {
       .log(LoggingLevel.DEBUG,"Key = ${exchangeProperty.key}")
       .to("direct:getCourtCaseIdByKey")
       .removeHeader("Set-Cookie")
+      .log(LoggingLevel.INFO, "headers: ${headers}")
     ;
   }
 
@@ -1789,6 +1790,7 @@ private void getDemsFieldMappingsrccStatus() {
           }
         })
       .end() // end loop
+      .removeHeader("Set-Cookie")
 
       .choice()
         .when(simple("${header.CamelHttpResponseCode} == 200 && ${exchangeProperty.length} > 0"))
@@ -1842,7 +1844,6 @@ private void getDemsFieldMappingsrccStatus() {
       })
     .end()
 
-    .removeHeader("Set-Cookie")
     ;
   }
 
