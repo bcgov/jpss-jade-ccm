@@ -551,6 +551,7 @@ private void getDemsFieldMappingsrccStatus() {
         .log(LoggingLevel.INFO,"Case not found.")
       .endChoice()
     .end()
+    .removeHeader("Set-Cookie")
     .log(LoggingLevel.DEBUG, "DEMS Case Status: ${body}")
   ;
   }
@@ -2017,6 +2018,7 @@ private void getDemsFieldMappingsrccStatus() {
       .toD("https://{{dems.host}}/cases/${exchangeProperty.id}")
       .log(LoggingLevel.INFO,"Retrieved court case data by id.")
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -4894,7 +4896,9 @@ private void getDemsFieldMappingsrccStatus() {
           .end()
         .end()
       .endChoice()
-    .end();
+    .end()
+    .removeHeader("Set-Cookie")
+    ;
   }
 
   private void http_syncAccusedPersons() {
@@ -4910,7 +4914,6 @@ private void getDemsFieldMappingsrccStatus() {
     .log(LoggingLevel.DEBUG,"Processing request: ${body}")
 
     .to("direct:syncAccusedPersons")
-    .removeHeader("Set-Cookie")
     .end();
   }
 
