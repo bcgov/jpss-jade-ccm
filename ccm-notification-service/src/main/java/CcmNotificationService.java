@@ -1305,44 +1305,41 @@ public class CcmNotificationService extends RouteBuilder {
       .when(simple("${body[status]} == 'Inactive' && ${body[primaryAgencyFileId]} == ${body[key]}"))
         // BCPSDEMS-1519, JADE-2712 If the DEMS case is inactive and not disabled due to a merge, then
         // check if this is a scenario of an rcc being re-submitted.
+        .setHeader("number").simple("${header.event_key}")
+        .setHeader(Exchange.HTTP_METHOD, simple("GET"))
+        .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
+        .removeHeader(Exchange.CONTENT_ENCODING)
+        .to("http://ccm-lookup-service/getCourtCaseDetails")
+        .log(LoggingLevel.DEBUG,"Retrieved Court Case from JUSTIN: ${body}")
+        .setProperty("courtcase_data", simple("${bodyAs(String)}"))
+        .log(LoggingLevel.DEBUG,"courtcase_data : ${bodyAs(String)}")
+        .unmarshal().json(JsonLibrary.Jackson, ChargeAssessmentData.class)
+        .process(new Processor() {
+          @Override
+          public void process(Exchange exchange) {
+            ChargeAssessmentData b = exchange.getIn().getBody(ChargeAssessmentData.class);
+            exchange.setProperty("justinCourtCaseStatus", b.getRcc_status_code());
+            exchange.setProperty("bodytest", b);
+            exchange.setProperty("accused_person", b.getAccused_persons().size());
+            //System.out.println("justinCourtCaseStatus:" +  b.getRcc_status_code());
+            //exchange.getMessage().setBody(b, ChargeAssessmentData.class);
+            //System.out.println("body : "+ b.toString());
+          }
+        }) .marshal().json()
+        .log(LoggingLevel.INFO, "justinCourtCaseStatus: ${exchangeProperty.justinCourtCaseStatus}")
         .choice()
-          .when(simple("${body[rccStatus]} == 'Return' || ${body[rccStatus]} == 'Received' || ${body[rccStatus]} == 'Submit'"))
-            .setHeader("number").simple("${header.event_key}")
-            .setHeader(Exchange.HTTP_METHOD, simple("GET"))
-            .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
-            .removeHeader(Exchange.CONTENT_ENCODING)
-            .to("http://ccm-lookup-service/getCourtCaseDetails")
-            .log(LoggingLevel.DEBUG,"Retrieved Court Case from JUSTIN: ${body}")
-            .setProperty("courtcase_data", simple("${bodyAs(String)}"))
+          .when(simple("${exchangeProperty.justinCourtCaseStatus} != 'Return' && ${exchangeProperty.accused_person} != '0'"))
+            .log(LoggingLevel.INFO,"Ready for reactivating the case")
             .log(LoggingLevel.DEBUG,"courtcase_data : ${bodyAs(String)}")
-            .unmarshal().json(JsonLibrary.Jackson, ChargeAssessmentData.class)
-            .process(new Processor() {
-              @Override
-              public void process(Exchange exchange) {
-                ChargeAssessmentData b = exchange.getIn().getBody(ChargeAssessmentData.class);
-                exchange.setProperty("justinCourtCaseStatus", b.getRcc_status_code());
-                exchange.setProperty("bodytest", b);
-                exchange.setProperty("accused_person", b.getAccused_persons().size());
-                //System.out.println("justinCourtCaseStatus:" +  b.getRcc_status_code());
-                //exchange.getMessage().setBody(b, ChargeAssessmentData.class);
-                //System.out.println("body : "+ b.toString());
-              }
-            }) .marshal().json()
-            .log(LoggingLevel.INFO, "justinCourtCaseStatus: ${exchangeProperty.justinCourtCaseStatus}")
-            .choice()
-              .when(simple("${exchangeProperty.justinCourtCaseStatus} != 'Return' && ${exchangeProperty.accused_person} != '0'"))
-                .log(LoggingLevel.INFO,"Ready for reactivating the case")
-                .log(LoggingLevel.DEBUG,"courtcase_data : ${bodyAs(String)}")
-                .setProperty("courtcase_data", simple("${bodyAs(String)}"))
-                .setBody(simple("${exchangeProperty.courtcase_data}"))
-                .to("direct:updateChargeAssessment")
-                .setProperty("triggerStaticReports", simple("true"))
-                .setProperty("triggerSupplementalOnly", simple("true"))
-              .endChoice()
-                //jade 2770 fix
-              .when(simple("${exchangeProperty.accused_person} == '0'"))
-                .log(LoggingLevel.WARN, "There is no accused person")
-            .endChoice()
+            .setProperty("courtcase_data", simple("${bodyAs(String)}"))
+            .setBody(simple("${exchangeProperty.courtcase_data}"))
+            .to("direct:updateChargeAssessment")
+            .setProperty("triggerStaticReports", simple("true"))
+            .setProperty("triggerSupplementalOnly", simple("true"))
+          .endChoice()
+            //jade 2770 fix
+          .when(simple("${exchangeProperty.accused_person} == '0'"))
+            .log(LoggingLevel.WARN, "There is no accused person")
         .endChoice()
       .endChoice()
       .otherwise()
@@ -1545,7 +1542,7 @@ public class CcmNotificationService extends RouteBuilder {
     .to("http://ccm-lookup-service/getCourtCaseStatusExists")
     .unmarshal().json()
 
-    .choice() // If this is an inactive cast, look for the primary, if it exists.  That one should have all court files listed.
+    .choice() // If this is an inactive case, look for the primary, if it exists.  That one should have all court files listed.
       .when(simple("${body[status]} == 'Inactive' && ${body[primaryAgencyFileId]} != ''"))
         .setHeader("key").simple("${body[primaryAgencyFileId]}")
         .setHeader("event_key",simple("${body[primaryAgencyFileId]}"))

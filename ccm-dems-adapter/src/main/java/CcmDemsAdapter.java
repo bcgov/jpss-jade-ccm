@@ -762,7 +762,7 @@ private void getDemsFieldMappingsrccStatus() {
 
               .doTry()
                 // look for current status of the dems case, and grab the primary agency file
-                .to("direct:getCourtCaseStatusByKey")
+                .to("direct:getPrimaryCourtCaseIdByKey")
                 .unmarshal().json()
                 .setProperty("caseId").simple("${body[id]}")
                 .setProperty("caseStatus").simple("${body[status]}")
@@ -820,7 +820,7 @@ private void getDemsFieldMappingsrccStatus() {
                     ccdd.setRcc_ids(rccList);
                     exchange.setProperty("court_case_document", ccdd);
 
-                    //log.info("New rcc list size: "+rccList.size());
+                    log.info("New rcc list size: "+rccList.size());
                   }
                 })
               .endDoTry()
@@ -867,6 +867,7 @@ private void getDemsFieldMappingsrccStatus() {
 
             .setBody(simple("${exchangeProperty.court_case_document}"))
             .marshal().json(JsonLibrary.Jackson, CourtCaseDocumentData.class)
+            .log(LoggingLevel.DEBUG,"Updated derived dems record: ${body}")
             .split()
               .jsonpathWriteAsString("$.rcc_ids")
               .setProperty("rcc_id",jsonpath("$"))
@@ -3987,6 +3988,7 @@ private void getDemsFieldMappingsrccStatus() {
     // IN: header.reportType
     // IN: header.reportTitle
     // IN: header.imageId
+    // IN: header.eventId
     from("direct:" + routeId)
     .routeId(routeId)
     .streamCaching() // https://camel.apache.org/manual/faq/why-is-my-message-body-empty.html
@@ -3995,6 +3997,7 @@ private void getDemsFieldMappingsrccStatus() {
     .log(LoggingLevel.INFO,"reportType = ${header.reportType}...")
     .log(LoggingLevel.INFO,"reportTitle = ${header.reportTitle}...")
     .log(LoggingLevel.INFO,"imageId = ${header.imageId}...")
+    .log(LoggingLevel.INFO,"eventId = ${header.eventId}...")
 
     // escape any potential special characters in title.
     .process(new Processor() {
@@ -4015,9 +4018,9 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc"))
+    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc"))
     .log(LoggingLevel.DEBUG,"Query URL: ${exchangeProperty.queryUrl}")
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
     .choice()
       .when(simple("${header.CamelHttpResponseCode} == 200"))
@@ -4028,6 +4031,7 @@ private void getDemsFieldMappingsrccStatus() {
             StringBuffer outputStringBuffer = new StringBuffer();
             DemsRecordSearchDataList rsl = exchange.getIn().getBody(DemsRecordSearchDataList.class);
             String justinImageId = exchange.getMessage().getHeader("imageId", String.class);
+            String islEventId = exchange.getMessage().getHeader("eventId", String.class);
 
             for(DemsRecordSearchData record : rsl.getItems()) {
               String id = "";
@@ -4046,8 +4050,12 @@ private void getDemsFieldMappingsrccStatus() {
               if(record.getCc_JUSTINImageID() != null) {
                 imageId = record.getCc_JUSTINImageID();
               }
+              String eventId = "";
+              if(record.getCc_ISLEventID() != null) {
+                eventId = record.getCc_ISLEventID();
+              }
 
-              if(justinImageId != null && justinImageId.equalsIgnoreCase(imageId)) {
+              if((justinImageId != null && justinImageId.equalsIgnoreCase(imageId)) || (islEventId != null && islEventId.equalsIgnoreCase(eventId))) {
                 outputStringBuffer.append("{\"id\": \"");
                 outputStringBuffer.append(id);
                 outputStringBuffer.append("\", \"saveVersion\": \"");
@@ -4056,13 +4064,15 @@ private void getDemsFieldMappingsrccStatus() {
                 outputStringBuffer.append(originalFileNumber);
                 outputStringBuffer.append("\", \"imageId\": \"");
                 outputStringBuffer.append(imageId);
+                outputStringBuffer.append("\", \"eventId\": \"");
+                outputStringBuffer.append(eventId);
                 outputStringBuffer.append("\"}");
                 exchange.setProperty("id", id);
                 break;
               }
             }
             if(outputStringBuffer.length() == 0) {
-              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}");
+              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}");
               exchange.setProperty("id", "");
               log.info("Case record not found.");
             }
@@ -4074,7 +4084,7 @@ private void getDemsFieldMappingsrccStatus() {
       .when(simple("${header.CamelHttpResponseCode} >= 300"))
         .log(LoggingLevel.WARN,"body = '${body}'.")
         .setProperty("id", simple(""))
-        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}"))
+        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}"))
         .setHeader("CamelHttpResponseCode", simple("200"))
         .log(LoggingLevel.INFO,"Ran into an error from EDT.")
       .endChoice()
@@ -4141,9 +4151,9 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc"))
+    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc"))
     .log(LoggingLevel.DEBUG,"Query URL: ${exchangeProperty.queryUrl}")
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
     .choice()
       .when(simple("${header.CamelHttpResponseCode} == 200"))
@@ -4177,6 +4187,10 @@ private void getDemsFieldMappingsrccStatus() {
               if(record.getDocumentID() != null) {
                 edtDocId = record.getDocumentID();
               }
+              String islEventId = "";
+              if(record.getCc_ISLEventID() != null) {
+                islEventId = record.getCc_ISLEventID();
+              }
 
               if(documentId != null && documentId.equalsIgnoreCase(edtDocId)) {
                 log.info("Found existing match for "+edtDocId+" in record id: "+id);
@@ -4189,6 +4203,8 @@ private void getDemsFieldMappingsrccStatus() {
                 outputStringBuffer.append(originalFileNumber);
                 outputStringBuffer.append("\", \"imageId\": \"");
                 outputStringBuffer.append(imageId);
+                outputStringBuffer.append("\", \"eventId\": \"");
+                outputStringBuffer.append(islEventId);
                 outputStringBuffer.append("\"}");
                 exchange.setProperty("id", id);
                 break;
@@ -4201,6 +4217,8 @@ private void getDemsFieldMappingsrccStatus() {
                 outputStringBuffer.append(originalFileNumber);
                 outputStringBuffer.append("\", \"imageId\": \"");
                 outputStringBuffer.append(imageId);
+                outputStringBuffer.append("\", \"eventId\": \"");
+                outputStringBuffer.append(islEventId);
                 outputStringBuffer.append("\"}");
                 exchange.setProperty("id", id);
               }
@@ -4208,7 +4226,7 @@ private void getDemsFieldMappingsrccStatus() {
             }
 
             if(outputStringBuffer.length() == 0) {
-              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}");
+              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}");
               exchange.setProperty("id", "");
               log.info("Case record not found.");
             }
@@ -4220,7 +4238,7 @@ private void getDemsFieldMappingsrccStatus() {
       .when(simple("${header.CamelHttpResponseCode} >= 300"))
         .log(LoggingLevel.WARN,"body = '${body}'.")
         .setProperty("id", simple(""))
-        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}"))
+        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}"))
         .setHeader("CamelHttpResponseCode", simple("200"))
         .log(LoggingLevel.WARN,"Ran into an error from EDT.")
       .endChoice()
@@ -4283,9 +4301,9 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId"))
+    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent"))
     .log(LoggingLevel.DEBUG,"Query URL: ${exchangeProperty.queryUrl}")
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
 
     .choice()
@@ -4314,6 +4332,10 @@ private void getDemsFieldMappingsrccStatus() {
               if(record.getCc_JUSTINImageID() != null) {
                 imageId = record.getCc_JUSTINImageID();
               }
+              String islEventId = "";
+              if(record.getCc_ISLEventID() != null) {
+                islEventId = record.getCc_ISLEventID();
+              }
 
               outputStringBuffer.append("{\"id\": \"");
               outputStringBuffer.append(id);
@@ -4323,12 +4345,14 @@ private void getDemsFieldMappingsrccStatus() {
               outputStringBuffer.append(originalFileNumber);
               outputStringBuffer.append("\", \"imageId\": \"");
               outputStringBuffer.append(imageId);
+              outputStringBuffer.append("\", \"eventId\": \"");
+              outputStringBuffer.append(islEventId);
               outputStringBuffer.append("\"}");
               exchange.setProperty("id", id);
               break;
             }
             if(outputStringBuffer.length() == 0) {
-              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}");
+              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}");
               exchange.setProperty("id", "");
               log.info("Case record not found.");
             }
@@ -4340,7 +4364,7 @@ private void getDemsFieldMappingsrccStatus() {
         .log(LoggingLevel.ERROR, "Unexpected Http Response Code: ${header.CamelHttpResponseCode}")
         .log(LoggingLevel.DEBUG,"body = '${body}'.")
         .setProperty("id", simple(""))
-        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}"))
+        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}"))
         .setHeader("CamelHttpResponseCode", simple("200"))
         .log(LoggingLevel.INFO,"Case record not found.")
       .endChoice()
@@ -4369,7 +4393,7 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=edtID:\"${exchangeProperty.recordId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=edtID:\"${exchangeProperty.recordId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
     .choice()
       .when(simple("${header.CamelHttpResponseCode} == 200"))

@@ -14,11 +14,13 @@ public class DemsRecordSearchData {
     private String fileExtOrMsgClass;
     private String cc_Source;
     private String cc_SaveVersion;
+    private String cc_ISLEventID;
     private String cc_JUSTINImageID;
     private String cc_OriginalFileNumber;
     // BCPSDEMS-2196 - EDT 11.8 now has the datatype appended to end of custom fields.
     private String cc_Source_Text;
     private String cc_SaveVersion_Boolean;
+    private String cc_ISLEventID_Text;
     private String cc_JUSTINImageID_Text;
     private String cc_OriginalFileNumber_Text;
     private String kind;
@@ -81,6 +83,15 @@ public class DemsRecordSearchData {
     public void setCc_SaveVersion(String cc_SaveVersion) {
         this.cc_SaveVersion = cc_SaveVersion;
     }
+    public String getCc_ISLEventID() {
+       if(cc_ISLEventID_Text != null) {
+            return cc_ISLEventID_Text;
+        }
+        return cc_ISLEventID;
+    }
+    public void setCc_ISLEventID(String cc_ISLEventID) {
+        this.cc_ISLEventID = cc_ISLEventID;
+    }
     public String getCc_JUSTINImageID() {
         if(cc_JUSTINImageID_Text != null) {
             return cc_JUSTINImageID_Text;
@@ -105,6 +116,9 @@ public class DemsRecordSearchData {
     }
     public void setCc_SaveVersion_Boolean(String cc_SaveVersion_Boolean) {
         this.cc_SaveVersion_Boolean = cc_SaveVersion_Boolean;
+    }
+    public void setCc_ISLEventID_Text(String cc_ISLEventID_Text) {
+        this.cc_ISLEventID_Text = cc_ISLEventID_Text;
     }
     public void setCc_JUSTINImageID_Text(String cc_JUSTINImageID_Text) {
         this.cc_JUSTINImageID_Text = cc_JUSTINImageID_Text;
