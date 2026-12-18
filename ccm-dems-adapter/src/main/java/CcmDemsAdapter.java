@@ -759,6 +759,7 @@ private void getDemsFieldMappingsrccStatus() {
 
               .setHeader("rcc_id", simple("${exchangeProperty.rcc_id}"))
               .setHeader("number", simple("${header[rcc_id]}"))
+              .setHeader("key", simple("${header[rcc_id]}"))
 
               .doTry()
                 // look for current status of the dems case, and grab the primary agency file
@@ -1900,7 +1901,7 @@ private void getDemsFieldMappingsrccStatus() {
     // use method name as route id
     String routeId = new Object() {}.getClass().getEnclosingMethod().getName();
 
-    //IN: header.number
+    //IN: header.key
 
     from("platform-http:/" + routeId)
       .routeId(routeId)
