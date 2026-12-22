@@ -81,8 +81,11 @@ else
     # remove the deployment from the OpenShift namespace
     oc -n $ns delete deployment $app
 
+    # remove the service from the OpenShift namespace
+    oc -n $ns delete service $app
+
     # remove the image stream from the OpenShift namespace
-    oc -n $ns create imagestream $app
+    oc -n $ns delete imagestream $app
 
     # remove the OpenShift tagged image from the local docker registry
     docker rmi $image_registry_url/$ns/$app

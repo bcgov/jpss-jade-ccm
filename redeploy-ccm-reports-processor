@@ -1,5 +1,5 @@
 pushd scripts/jade-ccm
 
-./redeploy-ccm-reports-processor-quarkus $1
+./redeploy-ccm-reports-processor $1
 
 popd

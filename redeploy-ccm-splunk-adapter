@@ -1,5 +1,5 @@
 pushd scripts/jade-ccm
 
-./redeploy-ccm-splunk-adapter-quarkus $1
+./redeploy-ccm-splunk-adapter $1
 
 popd

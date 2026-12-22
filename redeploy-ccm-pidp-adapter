@@ -1,5 +1,5 @@
 pushd scripts/jade-ccm
 
-./redeploy-ccm-pidp-adapter-quarkus $1
+./redeploy-ccm-pidp-adapter $1
 
 popd
