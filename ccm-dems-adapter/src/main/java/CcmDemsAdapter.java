@@ -395,6 +395,7 @@ public class CcmDemsAdapter extends RouteBuilder {
     .removeHeaders("x-amz*")
 
     .to("direct:getCourtCaseStatusByKey")
+    .removeHeader("Set-Cookie")
     .end()
     ;
   }
@@ -448,6 +449,7 @@ private void getDemsFieldMappingsrccStatus() {
       }
 
     })
+    .removeHeader("Set-Cookie")
     .setBody(simple("${exchangeProperty.rccStatus}"));
 }
 
@@ -549,6 +551,7 @@ private void getDemsFieldMappingsrccStatus() {
         .log(LoggingLevel.INFO,"Case not found.")
       .endChoice()
     .end()
+    .removeHeader("Set-Cookie")
     .log(LoggingLevel.DEBUG, "DEMS Case Status: ${body}")
   ;
   }
@@ -565,6 +568,15 @@ private void getDemsFieldMappingsrccStatus() {
     .streamCaching() // https://camel.apache.org/manual/faq/why-is-my-message-body-empty.html
     // need to look-up rcc_id if it exists in the body.
     .log(LoggingLevel.DEBUG,"event_key = ${header[event_key]}")
+
+    .process(new Processor() {
+      @Override
+      public void process(Exchange exchange) throws Exception {
+        exchange.setProperty("exchangeId",exchange.getExchangeId());
+      }
+    })
+    .log(LoggingLevel.INFO, "Received request (exchange id: ${exchangeProperty.exchangeId}) for document records.")
+
     .setProperty("justin_request").body()
     .setProperty("rcc_ids", simple("${headers[rcc_ids]}"))
     .log(LoggingLevel.INFO,"Lookup message: '${body}'")
@@ -598,7 +610,7 @@ private void getDemsFieldMappingsrccStatus() {
     .split()
       .jsonpathWriteAsString("$.documents")
       .doTry()
-        .log(LoggingLevel.INFO,"Parsing through single report document")
+        .log(LoggingLevel.INFO,"Parsing through single report document (exchange id: ${exchangeProperty.exchangeId})")
         .log(LoggingLevel.DEBUG,"Body: ${body}")
         // clear-out properties, so that they do not accidentally get re-used for each split iteration.
         .removeProperty("charge_assessment_document")
@@ -747,10 +759,11 @@ private void getDemsFieldMappingsrccStatus() {
 
               .setHeader("rcc_id", simple("${exchangeProperty.rcc_id}"))
               .setHeader("number", simple("${header[rcc_id]}"))
+              .setProperty("key", simple("${header[rcc_id]}"))
 
               .doTry()
                 // look for current status of the dems case, and grab the primary agency file
-                .to("direct:getCourtCaseStatusByKey")
+                .to("direct:getPrimaryCourtCaseIdByKey")
                 .unmarshal().json()
                 .setProperty("caseId").simple("${body[id]}")
                 .setProperty("caseStatus").simple("${body[status]}")
@@ -808,7 +821,7 @@ private void getDemsFieldMappingsrccStatus() {
                     ccdd.setRcc_ids(rccList);
                     exchange.setProperty("court_case_document", ccdd);
 
-                    //log.info("New rcc list size: "+rccList.size());
+                    log.info("New rcc list size: "+rccList.size());
                   }
                 })
               .endDoTry()
@@ -855,6 +868,7 @@ private void getDemsFieldMappingsrccStatus() {
 
             .setBody(simple("${exchangeProperty.court_case_document}"))
             .marshal().json(JsonLibrary.Jackson, CourtCaseDocumentData.class)
+            .log(LoggingLevel.DEBUG,"Updated derived dems record: ${body}")
             .split()
               .jsonpathWriteAsString("$.rcc_ids")
               .setProperty("rcc_id",jsonpath("$"))
@@ -964,6 +978,8 @@ private void getDemsFieldMappingsrccStatus() {
       .otherwise()
         .log(LoggingLevel.INFO, "No errorList found.")
     .end()
+    .log(LoggingLevel.INFO, "Completed request (exchange id: ${exchangeProperty.exchangeId}) for document processing.")
+    .removeHeader("Set-Cookie")
 
     .log(LoggingLevel.INFO, "end of processDocumentRecord")
     ;
@@ -1681,6 +1697,8 @@ private void getDemsFieldMappingsrccStatus() {
       .setProperty("key", simple("${header.number}"))
       .log(LoggingLevel.DEBUG,"Key = ${exchangeProperty.key}")
       .to("direct:getCourtCaseIdByKey")
+      .removeHeader("Set-Cookie")
+      .log(LoggingLevel.INFO, "headers: ${headers}")
     ;
   }
 
@@ -1774,6 +1792,7 @@ private void getDemsFieldMappingsrccStatus() {
           }
         })
       .end() // end loop
+      .removeHeader("Set-Cookie")
 
       .choice()
         .when(simple("${header.CamelHttpResponseCode} == 200 && ${exchangeProperty.length} > 0"))
@@ -1826,6 +1845,7 @@ private void getDemsFieldMappingsrccStatus() {
         }
       })
     .end()
+
     ;
   }
 
@@ -1881,7 +1901,7 @@ private void getDemsFieldMappingsrccStatus() {
     // use method name as route id
     String routeId = new Object() {}.getClass().getEnclosingMethod().getName();
 
-    //IN: header.number
+    //IN: header.key
 
     from("platform-http:/" + routeId)
       .routeId(routeId)
@@ -1892,6 +1912,7 @@ private void getDemsFieldMappingsrccStatus() {
       .log(LoggingLevel.INFO,"Processing request.  Key = ${header.key} ...")
       .setProperty("key", simple("${header.key}"))
       .to("direct:getPrimaryCourtCaseIdByKey")
+      .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2000,6 +2021,7 @@ private void getDemsFieldMappingsrccStatus() {
       .toD("https://{{dems.host}}/cases/${exchangeProperty.id}")
       .log(LoggingLevel.INFO,"Retrieved court case data by id.")
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2116,6 +2138,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
     .end()
     .marshal().json(JsonLibrary.Jackson, CaseHyperlinkData.class)
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2128,6 +2151,16 @@ private void getDemsFieldMappingsrccStatus() {
     .routeId(routeId)
     .streamCaching() // https://camel.apache.org/manual/faq/why-is-my-message-body-empty.html
     .log(LoggingLevel.DEBUG,"Processing request.  Key = ${body} ...")
+    //.log(LoggingLevel.INFO, "headers: ${headers}")
+
+    .process(new Processor() {
+      @Override
+      public void process(Exchange exchange) throws Exception {
+        exchange.setProperty("exchangeId",exchange.getExchangeId());
+      }
+    })
+    .log(LoggingLevel.INFO, "Received request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
+
     .setProperty("key", simple("${body}"))
 
     .unmarshal().json(JsonLibrary.Jackson, CommonCaseList.class)
@@ -2234,6 +2267,10 @@ private void getDemsFieldMappingsrccStatus() {
       .endChoice()
     .end()
 
+    .log(LoggingLevel.INFO, "Completed request (exchange id: ${exchangeProperty.exchangeId}) for case list hyperlink.")
+
+    .removeHeader("Set-Cookie")
+    //.log(LoggingLevel.INFO, "Post headers: ${headers}")
     .log(LoggingLevel.DEBUG, "Final body: ${body}")
     ;
   }
@@ -2319,6 +2356,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
       .end()
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2425,6 +2463,7 @@ private void getDemsFieldMappingsrccStatus() {
       .end()
     .end()
 
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2524,6 +2563,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
       .end()
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2572,6 +2612,7 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     .toD("https://{{dems.host}}/cases/${exchangeProperty.dems_case_id}")
     .log(LoggingLevel.INFO,"Court case updated.")
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2620,6 +2661,7 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     .toD("https://{{dems.host}}/cases/${exchangeProperty.dems_case_id}")
     .log(LoggingLevel.INFO,"Court case updated.")
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -2635,7 +2677,8 @@ private void getDemsFieldMappingsrccStatus() {
     //.setBody(simple("${header.temp-body}"))
     //.removeHeader("temp-body")
     .log(LoggingLevel.DEBUG,"Processing request (event_key = ${exchangeProperty.key}): ${body}")
-    .to("direct:syncCaseUserList");
+    .to("direct:syncCaseUserList")
+    .removeHeader("Set-Cookie");
   }
 
   private void syncCaseUserList() {
@@ -3059,14 +3102,53 @@ private void getDemsFieldMappingsrccStatus() {
     .log(LoggingLevel.INFO,"Looking up case groups (case id = ${exchangeProperty.dems_case_id}) ...")
     .removeHeader(Exchange.CONTENT_ENCODING) // In certain cases, the encoding was gzip, which DEMS does not support
     .toD("https://{{dems.host}}/cases/${exchangeProperty.dems_case_id}/groups")
-    // create initial case group map
-    .convertBodyTo(String.class)
-    //.log(LoggingLevel.DEBUG, " Message from DEMS: ${body}")
+    .log(LoggingLevel.DEBUG, " Message from DEMS: ${body}")
+
     .process(new Processor() {
       @Override
-      public void process(Exchange exchange) {
-        DemsCaseGroupMap caseGroupMap = new DemsCaseGroupMap((String)exchange.getIn().getBody());
+      public void process(Exchange exchange) throws Exception {
+        List<DemsCaseGroupData> items = new ArrayList<DemsCaseGroupData>();
+        exchange.setProperty("lookup_results", items);
+      }
+    })
+
+    .setProperty("length",jsonpath("$.length()"))
+    .choice()
+      .when(simple("${header.CamelHttpResponseCode} == 200 && ${exchangeProperty.length} > 0"))
+        // Loop through list and update the primary id
+        .split()
+          .jsonpathWriteAsString("$.*")
+          .setProperty("caseId",jsonpath("$.id"))
+          .setProperty("caseName",jsonpath("$.name"))
+          .setProperty("caseIsUserGroup",jsonpath("$.isUserGroup"))
+
+          .process(new Processor() {
+            @Override
+            public void process(Exchange exchange) throws Exception {
+              Long id = exchange.getProperty("caseId", Long.class);
+              String name = exchange.getProperty("caseName", String.class);
+              Boolean isUserGroup = exchange.getProperty("caseIsUserGroup", Boolean.class);
+              DemsCaseGroupData item = new DemsCaseGroupData(id, name, isUserGroup);
+              log.info("name: "+name);
+              List<DemsCaseGroupData> items = (List<DemsCaseGroupData>)exchange.getProperty("lookup_results", ArrayList.class);
+              items.add(item);
+              exchange.setProperty("lookup_results", items);
+            }
+          })
+
+        .end()
+      .endChoice()
+    .end()
+
+    // create initial case group map
+    .log(LoggingLevel.DEBUG, " Message from DEMS: ${body}")
+    .process(new Processor() {
+      @Override
+      public void process(Exchange exchange) throws Exception {
+        List<DemsCaseGroupData> items = (List<DemsCaseGroupData>)exchange.getProperty("lookup_results", ArrayList.class);
+        DemsCaseGroupMap caseGroupMap = new DemsCaseGroupMap(items);
         exchange.setProperty("dems_case_group_map", caseGroupMap);
+        exchange.getMessage().setBody(caseGroupMap);
       }
     })
     ;
@@ -3513,6 +3595,7 @@ private void getDemsFieldMappingsrccStatus() {
         .endChoice()
       .end()
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -3873,6 +3956,7 @@ private void getDemsFieldMappingsrccStatus() {
       .otherwise()
         .log(LoggingLevel.INFO, "No exception")
     .end()
+    .removeHeader("Set-Cookie")
     ;
   }
 
@@ -3905,6 +3989,7 @@ private void getDemsFieldMappingsrccStatus() {
     // IN: header.reportType
     // IN: header.reportTitle
     // IN: header.imageId
+    // IN: header.eventId
     from("direct:" + routeId)
     .routeId(routeId)
     .streamCaching() // https://camel.apache.org/manual/faq/why-is-my-message-body-empty.html
@@ -3913,6 +3998,7 @@ private void getDemsFieldMappingsrccStatus() {
     .log(LoggingLevel.INFO,"reportType = ${header.reportType}...")
     .log(LoggingLevel.INFO,"reportTitle = ${header.reportTitle}...")
     .log(LoggingLevel.INFO,"imageId = ${header.imageId}...")
+    .log(LoggingLevel.INFO,"eventId = ${header.eventId}...")
 
     // escape any potential special characters in title.
     .process(new Processor() {
@@ -3933,9 +4019,9 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc"))
+    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc"))
     .log(LoggingLevel.DEBUG,"Query URL: ${exchangeProperty.queryUrl}")
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
     .choice()
       .when(simple("${header.CamelHttpResponseCode} == 200"))
@@ -3946,6 +4032,7 @@ private void getDemsFieldMappingsrccStatus() {
             StringBuffer outputStringBuffer = new StringBuffer();
             DemsRecordSearchDataList rsl = exchange.getIn().getBody(DemsRecordSearchDataList.class);
             String justinImageId = exchange.getMessage().getHeader("imageId", String.class);
+            String islEventId = exchange.getMessage().getHeader("eventId", String.class);
 
             for(DemsRecordSearchData record : rsl.getItems()) {
               String id = "";
@@ -3964,8 +4051,12 @@ private void getDemsFieldMappingsrccStatus() {
               if(record.getCc_JUSTINImageID() != null) {
                 imageId = record.getCc_JUSTINImageID();
               }
+              String eventId = "";
+              if(record.getCc_ISLEventID() != null) {
+                eventId = record.getCc_ISLEventID();
+              }
 
-              if(justinImageId != null && justinImageId.equalsIgnoreCase(imageId)) {
+              if((justinImageId != null && justinImageId.equalsIgnoreCase(imageId)) || (islEventId != null && islEventId.equalsIgnoreCase(eventId))) {
                 outputStringBuffer.append("{\"id\": \"");
                 outputStringBuffer.append(id);
                 outputStringBuffer.append("\", \"saveVersion\": \"");
@@ -3974,13 +4065,15 @@ private void getDemsFieldMappingsrccStatus() {
                 outputStringBuffer.append(originalFileNumber);
                 outputStringBuffer.append("\", \"imageId\": \"");
                 outputStringBuffer.append(imageId);
+                outputStringBuffer.append("\", \"eventId\": \"");
+                outputStringBuffer.append(eventId);
                 outputStringBuffer.append("\"}");
                 exchange.setProperty("id", id);
                 break;
               }
             }
             if(outputStringBuffer.length() == 0) {
-              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}");
+              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}");
               exchange.setProperty("id", "");
               log.info("Case record not found.");
             }
@@ -3992,7 +4085,7 @@ private void getDemsFieldMappingsrccStatus() {
       .when(simple("${header.CamelHttpResponseCode} >= 300"))
         .log(LoggingLevel.WARN,"body = '${body}'.")
         .setProperty("id", simple(""))
-        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}"))
+        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}"))
         .setHeader("CamelHttpResponseCode", simple("200"))
         .log(LoggingLevel.INFO,"Ran into an error from EDT.")
       .endChoice()
@@ -4059,9 +4152,9 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc"))
+    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc"))
     .log(LoggingLevel.DEBUG,"Query URL: ${exchangeProperty.queryUrl}")
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId&sort=cc_SaveVersion desc")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=descriptions:\"${header.reportType}\" AND title:\"${header.reportTitle}\" AND SaveVersion:NOT Yes&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent&sort=cc_SaveVersion desc")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
     .choice()
       .when(simple("${header.CamelHttpResponseCode} == 200"))
@@ -4095,6 +4188,10 @@ private void getDemsFieldMappingsrccStatus() {
               if(record.getDocumentID() != null) {
                 edtDocId = record.getDocumentID();
               }
+              String islEventId = "";
+              if(record.getCc_ISLEventID() != null) {
+                islEventId = record.getCc_ISLEventID();
+              }
 
               if(documentId != null && documentId.equalsIgnoreCase(edtDocId)) {
                 log.info("Found existing match for "+edtDocId+" in record id: "+id);
@@ -4107,6 +4204,8 @@ private void getDemsFieldMappingsrccStatus() {
                 outputStringBuffer.append(originalFileNumber);
                 outputStringBuffer.append("\", \"imageId\": \"");
                 outputStringBuffer.append(imageId);
+                outputStringBuffer.append("\", \"eventId\": \"");
+                outputStringBuffer.append(islEventId);
                 outputStringBuffer.append("\"}");
                 exchange.setProperty("id", id);
                 break;
@@ -4119,6 +4218,8 @@ private void getDemsFieldMappingsrccStatus() {
                 outputStringBuffer.append(originalFileNumber);
                 outputStringBuffer.append("\", \"imageId\": \"");
                 outputStringBuffer.append(imageId);
+                outputStringBuffer.append("\", \"eventId\": \"");
+                outputStringBuffer.append(islEventId);
                 outputStringBuffer.append("\"}");
                 exchange.setProperty("id", id);
               }
@@ -4126,7 +4227,7 @@ private void getDemsFieldMappingsrccStatus() {
             }
 
             if(outputStringBuffer.length() == 0) {
-              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}");
+              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}");
               exchange.setProperty("id", "");
               log.info("Case record not found.");
             }
@@ -4138,7 +4239,7 @@ private void getDemsFieldMappingsrccStatus() {
       .when(simple("${header.CamelHttpResponseCode} >= 300"))
         .log(LoggingLevel.WARN,"body = '${body}'.")
         .setProperty("id", simple(""))
-        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}"))
+        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}"))
         .setHeader("CamelHttpResponseCode", simple("200"))
         .log(LoggingLevel.WARN,"Ran into an error from EDT.")
       .endChoice()
@@ -4201,9 +4302,9 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId"))
+    .setProperty("queryUrl", simple("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent"))
     .log(LoggingLevel.DEBUG,"Query URL: ${exchangeProperty.queryUrl}")
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=documentId:\"${header.urlDocumentId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
 
     .choice()
@@ -4232,6 +4333,10 @@ private void getDemsFieldMappingsrccStatus() {
               if(record.getCc_JUSTINImageID() != null) {
                 imageId = record.getCc_JUSTINImageID();
               }
+              String islEventId = "";
+              if(record.getCc_ISLEventID() != null) {
+                islEventId = record.getCc_ISLEventID();
+              }
 
               outputStringBuffer.append("{\"id\": \"");
               outputStringBuffer.append(id);
@@ -4241,12 +4346,14 @@ private void getDemsFieldMappingsrccStatus() {
               outputStringBuffer.append(originalFileNumber);
               outputStringBuffer.append("\", \"imageId\": \"");
               outputStringBuffer.append(imageId);
+              outputStringBuffer.append("\", \"eventId\": \"");
+              outputStringBuffer.append(islEventId);
               outputStringBuffer.append("\"}");
               exchange.setProperty("id", id);
               break;
             }
             if(outputStringBuffer.length() == 0) {
-              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}");
+              outputStringBuffer.append("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}");
               exchange.setProperty("id", "");
               log.info("Case record not found.");
             }
@@ -4258,7 +4365,7 @@ private void getDemsFieldMappingsrccStatus() {
         .log(LoggingLevel.ERROR, "Unexpected Http Response Code: ${header.CamelHttpResponseCode}")
         .log(LoggingLevel.DEBUG,"body = '${body}'.")
         .setProperty("id", simple(""))
-        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\"}"))
+        .setBody(simple("{\"id\": \"\", \"saveVersion\": \"\", \"originalFileNumber\": \"\", \"imageId\": \"\", \"eventId\": \"\"}"))
         .setHeader("CamelHttpResponseCode", simple("200"))
         .log(LoggingLevel.INFO,"Case record not found.")
       .endChoice()
@@ -4287,7 +4394,7 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     // filter on descriptions and title
     // filter-out save version of Yes, and sort any No value first.
-    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=edtID:\"${exchangeProperty.recordId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId")
+    .toD("https://{{dems.host}}/cases/${exchangeProperty.courtCaseId}/records?filter=edtID:\"${exchangeProperty.recordId}\"&fields=cc_SaveVersion,cc_OriginalFileNumber,cc_JustinImageId,cc_ISLEvent")
     .log(LoggingLevel.DEBUG,"returned case records = ${body}...")
     .choice()
       .when(simple("${header.CamelHttpResponseCode} == 200"))
@@ -4498,7 +4605,8 @@ private void getDemsFieldMappingsrccStatus() {
            .setHeader(Exchange.HTTP_RESPONSE_CODE, simple("${exception.statusCode}"))
          .endChoice()
        .end()
-    .end();
+    .end()
+    .removeHeader("Set-Cookie");
   }
 
   private void inactivateCase() {
@@ -4566,7 +4674,8 @@ private void getDemsFieldMappingsrccStatus() {
           .setHeader(Exchange.HTTP_RESPONSE_CODE, simple("${exception.statusCode}"))
         .endChoice()
       .end()
-   .end();
+   .end()
+   .removeHeader("Set-Cookie");
   }
 
   private void publishEventKPI() {
@@ -4813,7 +4922,9 @@ private void getDemsFieldMappingsrccStatus() {
           .end()
         .end()
       .endChoice()
-    .end();
+    .end()
+    .removeHeader("Set-Cookie")
+    ;
   }
 
   private void http_syncAccusedPersons() {
@@ -5797,7 +5908,7 @@ private void getDemsFieldMappingsrccStatus() {
     .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
     .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
     //traverse through all cases in DEMS
-    .toD("https://{{dems.host}}/org-units/{{dems.org-unit.id}}/cases/RCC Status:Close/id")
+    .toD("https://{{dems.host}}/org-units/{{dems.org-unit.id}}/cases/RCC Status:Finish/id")
     .split()
       .jsonpathWriteAsString("$.*")
       .setProperty("caseId",jsonpath("$.id"))
@@ -5826,6 +5937,7 @@ private void getDemsFieldMappingsrccStatus() {
               .setHeader(Exchange.CONTENT_TYPE, constant("application/json"))
               .setHeader("Authorization").simple("Bearer " + "{{dems.token}}")
               .toD("https://{{dems.host}}/cases/${exchangeProperty.caseId}")
+              .log(LoggingLevel.DEBUG, "Body: '${body}'")
               .log(LoggingLevel.INFO, "Case inactivated.")
 
             .endChoice()

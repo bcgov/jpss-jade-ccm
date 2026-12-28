@@ -195,7 +195,7 @@ public class CcmSplunkAdapter extends RouteBuilder {
     // use method name as route id
     String routeId = new Object() {}.getClass().getEnclosingMethod().getName();
 
-    from("kafka:{{kafka.topic.kpis.name}}?groupId=ccm-splunk-adapter&maxPollRecords=100&maxPollIntervalMs=600000")
+    from("kafka:{{kafka.topic.kpis.name}}?groupId=ccm-splunk-adapter&consumersCount={{kafka.topic.chargeassessment.consumer.count}}&maxPollRecords=100&maxPollIntervalMs=600000")
     .routeId(routeId)
     .log(LoggingLevel.DEBUG,"Event from Kafka {{kafka.topic.kpis.name}} topic:\n" + 
       "    on the topic ${headers[kafka.TOPIC]}\n" +

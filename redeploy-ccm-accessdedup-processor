@@ -1,5 +1,5 @@
 pushd scripts/jade-ccm
 
-. ./redeploy-ccm-accessdedup-processor $1
+./redeploy-ccm-accessdedup-processor $1
 
 popd
